@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HR &amp; Attendance Hub — Live Demo</title>
+<style>
+  :root { --bg:#f8fafc; --card:#fff; --border:#e2e8f0; --text:#0f172a; --muted:#64748b; --primary:#2563eb; --green:#16a34a; --red:#dc2626; --amber:#d97706; }
+  * { box-sizing:border-box; }
+  body { font-family:"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); margin:0; padding:20px; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:10px; }
+  h1 { margin:0; font-size:1.5rem; }
+  .btn { background:var(--primary); color:#fff; border:none; padding:7px 13px; border-radius:6px; font-weight:600; cursor:pointer; text-decoration:none; font-size:0.84rem; }
+  .btn-sm { padding:4px 9px; font-size:0.78rem; }
+  .btn-green { background:var(--green); }
+  .btn-red { background:var(--red); }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:18px; }
+  .kpi { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; }
+  .kpi small { color:var(--muted); text-transform:uppercase; font-size:0.74rem; font-weight:600; }
+  .kpi strong { display:block; font-size:1.45rem; margin-top:4px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  table { width:100%; border-collapse:collapse; font-size:0.84rem; margin-top:8px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-size:0.76rem; text-transform:uppercase; }
+  .tag { display:inline-block; padding:2px 7px; border-radius:10px; font-size:0.74rem; font-weight:600; background:#e2e8f0; }
+  .tag-green { background:#dcfce7; color:#166534; }
+  .tag-red { background:#fee2e2; color:#991b1b; }
+  .tag-amber { background:#fef3c7; color:#92400e; }
+  input, select { padding:7px; border:1px solid var(--border); border-radius:6px; font-size:0.84rem; }
+  .row-form { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>HR &amp; Employee Attendance Hub <span class="tag tag-green">Live Interactive Demo</span></h1>
+      <div style="color:var(--muted);font-size:0.88rem;">Clock-In/Out Engine, Late &amp; Overtime Tracking, Leave Approvals &amp; Payroll CSV Export</div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn" onclick="exportCSV()">Export Attendance CSV</button>
+      <a class="btn" style="background:#0f172a;" href="https://github.com/engTasneemmaq/hr-attendance-hub" target="_blank">GitHub Repo</a>
+    </div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h3 style="margin-top:0;">Quick Shift Clock-In / Clock-Out</h3>
+      <div class="row-form">
+        <select id="shiftEmp"></select>
+        <button class="btn btn-green" onclick="clockIn()">Clock In</button>
+        <button class="btn btn-red" onclick="clockOut()">Clock Out</button>
+      </div>
+      <h3 style="margin-top:16px;">Add Employee</h3>
+      <div class="row-form">
+        <input id="eName" placeholder="Full name">
+        <input id="eDept" placeholder="Department">
+        <input id="eRole" placeholder="Role">
+        <button class="btn" onclick="addEmp()">Add</button>
+      </div>
+      <table><thead><tr><th>Employee</th><th>Dept</th><th>Leave Bal.</th></tr></thead><tbody id="empTable"></tbody></table>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Leave Requests &amp; Admin Approvals</h3>
+      <div class="row-form">
+        <select id="leaveEmp"></select>
+        <select id="leaveType"><option>Annual</option><option>Sick</option><option>Remote</option></select>
+        <input id="leaveDate" type="date" value="2027-01-15">
+        <input id="leaveDays" type="number" min="1" value="1" style="width:65px;">
+        <button class="btn" onclick="submitLeave()">Request</button>
+      </div>
+      <table><thead><tr><th>Employee</th><th>Type</th><th>Start</th><th>Days</th><th>Status / Action</th></tr></thead><tbody id="leaveTable"></tbody></table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Attendance Audit Log</h3>
+    <table>
+      <thead><tr><th>Employee</th><th>Department</th><th>Date</th><th>Clock In</th><th>Clock Out</th><th>Hours</th><th>OT</th><th>Flag</th></tr></thead>
+      <tbody id="attTable"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const SEED = {
+  employees: [
+    { id:1, full_name:"Tasnim Makableh", department:"Engineering", role_title:"Senior Software Engineer", annual_leave_balance:14 },
+    { id:2, full_name:"Omar Al-Khatib", department:"AI Evaluation", role_title:"Lead QA Reviewer", annual_leave_balance:14 },
+    { id:3, full_name:"Lina Haddad", department:"Product", role_title:"Product Manager", annual_leave_balance:14 },
+    { id:4, full_name:"Zaid Mansour", department:"Engineering", role_title:"Backend Developer", annual_leave_balance:14 }
+  ],
+  logs: [
+    { id:1, employee_id:1, work_date:"2026-12-28", clock_in:"08:55", clock_out:"17:30", hours_worked:8.58, overtime_hours:0.58, attendance_flag:"Overtime" },
+    { id:2, employee_id:2, work_date:"2026-12-28", clock_in:"09:25", clock_out:"17:20", hours_worked:7.92, overtime_hours:0.0, attendance_flag:"Late" },
+    { id:3, employee_id:3, work_date:"2026-12-28", clock_in:"09:00", clock_out:"17:00", hours_worked:8.0, overtime_hours:0.0, attendance_flag:"On Time" },
+    { id:4, employee_id:4, work_date:"2026-12-29", clock_in:"08:50", clock_out:null, hours_worked:0.0, overtime_hours:0.0, attendance_flag:"On Time (Active)" }
+  ],
+  leaves: [
+    { id:1, employee_id:2, leave_type:"Annual", start_date:"2027-01-10", days:2, status:"Pending" },
+    { id:2, employee_id:3, leave_type:"Remote", start_date:"2027-01-05", days:1, status:"Approved" }
+  ]
+};
+
+let state = JSON.parse(localStorage.getItem('hr_hub_state_v1') || 'null') || SEED;
+function save() { localStorage.setItem('hr_hub_state_v1', JSON.stringify(state)); }
+function empById(id) { return state.employees.find(e => e.id === id) || { full_name:'Unknown', department:'' }; }
+
+function render() {
+  const active = state.logs.filter(l => !l.clock_out).length;
+  const hrs = state.logs.reduce((s, l) => s + l.hours_worked, 0).toFixed(2);
+  const late = state.logs.filter(l => l.attendance_flag.includes('Late')).length;
+  const pend = state.leaves.filter(l => l.status === 'Pending').length;
+
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi"><small>Employees</small><strong>${state.employees.length}</strong></div>
+    <div class="kpi"><small>Active Shifts</small><strong style="color:var(--green)">${active}</strong></div>
+    <div class="kpi"><small>Logged Hours</small><strong>${hrs}h</strong></div>
+    <div class="kpi"><small>Late Flags</small><strong style="color:var(--amber)">${late}</strong></div>
+    <div class="kpi"><small>Pending Leaves</small><strong style="color:var(--primary)">${pend}</strong></div>
+  `;
+
+  const opts = state.employees.map(e => `<option value="${e.id}">${e.full_name} (${e.department})</option>`).join('');
+  document.getElementById('shiftEmp').innerHTML = opts;
+  document.getElementById('leaveEmp').innerHTML = opts;
+
+  document.getElementById('empTable').innerHTML = state.employees.map(e =>
+    `<tr><td><strong>${e.full_name}</strong><div style="color:var(--muted);font-size:0.76rem;">${e.role_title}</div></td><td>${e.department}</td><td>${e.annual_leave_balance}d</td></tr>`
+  ).join('');
+
+  document.getElementById('leaveTable').innerHTML = [...state.leaves].reverse().map(l => {
+    const e = empById(l.employee_id);
+    const ctrl = l.status === 'Pending'
+      ? `<button class="btn btn-sm btn-green" onclick="decide(${l.id},'Approved')">Approve</button> <button class="btn btn-sm btn-red" onclick="decide(${l.id},'Rejected')">Reject</button>`
+      : `<span class="tag ${l.status==='Approved'?'tag-green':'tag-red'}">${l.status}</span>`;
+    return `<tr><td>${e.full_name}</td><td>${l.leave_type}</td><td>${l.start_date}</td><td>${l.days}</td><td>${ctrl}</td></tr>`;
+  }).join('');
+
+  document.getElementById('attTable').innerHTML = [...state.logs].reverse().map(a => {
+    const e = empById(a.employee_id);
+    const cls = a.attendance_flag.includes('Late') ? 'tag-amber' : (a.attendance_flag.includes('Overtime') ? 'tag-green' : '');
+    return `<tr><td>${e.full_name}</td><td>${e.department}</td><td>${a.work_date}</td><td>${a.clock_in}</td><td>${a.clock_out||'Active'}</td><td>${a.hours_worked}</td><td>${a.overtime_hours}</td><td><span class="tag ${cls}">${a.attendance_flag}</span></td></tr>`;
+  }).join('');
+}
+
+function clockIn() {
+  const eid = parseInt(document.getElementById('shiftEmp').value);
+  if (state.logs.some(l => l.employee_id === eid && !l.clock_out)) return alert('Employee already has an active open shift.');
+  const now = new Date();
+  const hhmm = now.toTimeString().slice(0,5);
+  const late = now.getHours() > 9 || (now.getHours() === 9 && now.getMinutes() > 15);
+  state.logs.push({ id: Date.now(), employee_id: eid, work_date: now.toISOString().slice(0,10), clock_in: hhmm, clock_out: null, hours_worked: 0, overtime_hours: 0, attendance_flag: late ? 'Late (Active)' : 'On Time (Active)' });
+  save(); render();
+}
+
+function clockOut() {
+  const eid = parseInt(document.getElementById('shiftEmp').value);
+  const open = state.logs.find(l => l.employee_id === eid && !l.clock_out);
+  if (!open) return alert('No active shift found for this employee.');
+  const now = new Date();
+  open.clock_out = now.toTimeString().slice(0,5);
+  open.hours_worked = 8.25; open.overtime_hours = 0.25;
+  open.attendance_flag = open.attendance_flag.includes('Late') ? 'Late' : 'Overtime';
+  save(); render();
+}
+
+function addEmp() {
+  const n = document.getElementById('eName').value.trim(), d = document.getElementById('eDept').value.trim(), r = document.getElementById('eRole').value.trim();
+  if (!n || !d || !r) return alert('Fill name, department, and role.');
+  state.employees.push({ id: Math.max(...state.employees.map(e=>e.id)) + 1, full_name: n, department: d, role_title: r, annual_leave_balance: 14 });
+  save(); render();
+}
+
+function submitLeave() {
+  state.leaves.push({ id: Date.now(), employee_id: parseInt(document.getElementById('leaveEmp').value), leave_type: document.getElementById('leaveType').value, start_date: document.getElementById('leaveDate').value, days: parseInt(document.getElementById('leaveDays').value), status: 'Pending' });
+  save(); render();
+}
+
+function decide(id, status) {
+  const req = state.leaves.find(l => l.id === id);
+  if (!req || req.status !== 'Pending') return;
+  if (status === 'Approved' && req.leave_type === 'Annual') {
+    const emp = empById(req.employee_id);
+    if (emp.annual_leave_balance < req.days) return alert('Insufficient annual leave balance.');
+    emp.annual_leave_balance -= req.days;
+  }
+  req.status = status; save(); render();
+}
+
+function exportCSV() {
+  const rows = [['Employee','Department','Date','Clock In','Clock Out','Hours','Overtime','Flag']];
+  state.logs.forEach(a => { const e = empById(a.employee_id); rows.push([e.full_name, e.department, a.work_date, a.clock_in, a.clock_out||'', a.hours_worked, a.overtime_hours, a.attendance_flag]); });
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'attendance_report.csv'; link.click();
+}
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HR &amp; Attendance Hub</title>
+<style>
+  :root { --bg:#f8fafc; --card:#fff; --border:#e2e8f0; --text:#0f172a; --muted:#64748b; --primary:#2563eb; --green:#16a34a; --red:#dc2626; --amber:#d97706; }
+  * { box-sizing:border-box; }
+  body { font-family:"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); margin:0; padding:20px; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:10px; }
+  h1 { margin:0; font-size:1.5rem; }
+  .btn { background:var(--primary); color:#fff; border:none; padding:7px 13px; border-radius:6px; font-weight:600; cursor:pointer; text-decoration:none; font-size:0.84rem; }
+  .btn-sm { padding:4px 9px; font-size:0.78rem; }
+  .btn-green { background:var(--green); }
+  .btn-red { background:var(--red); }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:18px; }
+  .kpi { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; }
+  .kpi small { color:var(--muted); text-transform:uppercase; font-size:0.74rem; font-weight:600; }
+  .kpi strong { display:block; font-size:1.45rem; margin-top:4px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  table { width:100%; border-collapse:collapse; font-size:0.84rem; margin-top:8px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-size:0.76rem; text-transform:uppercase; }
+  .tag { display:inline-block; padding:2px 7px; border-radius:10px; font-size:0.74rem; font-weight:600; background:#e2e8f0; }
+  .tag-green { background:#dcfce7; color:#166534; }
+  .tag-red { background:#fee2e2; color:#991b1b; }
+  .tag-amber { background:#fef3c7; color:#92400e; }
+  input, select { padding:7px; border:1px solid var(--border); border-radius:6px; font-size:0.84rem; }
+  .row-form { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>HR &amp; Employee Attendance Hub</h1>
+      <div style="color:var(--muted);font-size:0.88rem;">Clock-In/Out Engine, Late &amp; Overtime Tracking, Leave Approvals &amp; Payroll CSV Export</div>
+    </div>
+    <a class="btn" href="/api/export/csv">Export Attendance CSV</a>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h3 style="margin-top:0;">Quick Shift Clock-In / Clock-Out</h3>
+      <div class="row-form">
+        <select id="shiftEmp"></select>
+        <button class="btn btn-green" onclick="clockAction('clock-in')">Clock In</button>
+        <button class="btn btn-red" onclick="clockAction('clock-out')">Clock Out</button>
+      </div>
+      <h3 style="margin-top:16px;">Add Employee</h3>
+      <div class="row-form">
+        <input id="eName" placeholder="Full name">
+        <input id="eEmail" placeholder="Email">
+        <input id="eDept" placeholder="Department">
+        <input id="eRole" placeholder="Role">
+        <button class="btn" onclick="addEmp()">Add</button>
+      </div>
+      <table><thead><tr><th>Employee</th><th>Dept</th><th>Leave Bal.</th></tr></thead><tbody id="empTable"></tbody></table>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Leave Requests &amp; Admin Approvals</h3>
+      <div class="row-form">
+        <select id="leaveEmp"></select>
+        <select id="leaveType"><option>Annual</option><option>Sick</option><option>Remote</option></select>
+        <input id="leaveDate" type="date" value="2027-01-15">
+        <input id="leaveDays" type="number" min="1" value="1" style="width:65px;">
+        <input id="leaveReason" placeholder="Reason">
+        <button class="btn" onclick="submitLeave()">Request</button>
+      </div>
+      <table><thead><tr><th>Employee</th><th>Type</th><th>Start</th><th>Days</th><th>Status / Action</th></tr></thead><tbody id="leaveTable"></tbody></table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Attendance Audit Log</h3>
+    <table>
+      <thead><tr><th>Employee</th><th>Department</th><th>Date</th><th>Clock In</th><th>Clock Out</th><th>Hours</th><th>OT</th><th>Flag</th></tr></thead>
+      <tbody id="attTable"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+async function refresh() {
+  const [s, emps, logs, leaves] = await Promise.all([
+    fetch('/api/summary').then(r=>r.json()),
+    fetch('/api/employees').then(r=>r.json()),
+    fetch('/api/attendance').then(r=>r.json()),
+    fetch('/api/leaves').then(r=>r.json()),
+  ]);
+
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi"><small>Employees</small><strong>${s.total_employees}</strong></div>
+    <div class="kpi"><small>Active Shifts</small><strong style="color:var(--green)">${s.active_shifts}</strong></div>
+    <div class="kpi"><small>Logged Hours</small><strong>${s.total_logged_hours}h</strong></div>
+    <div class="kpi"><small>Late Flags</small><strong style="color:var(--amber)">${s.late_incidents}</strong></div>
+    <div class="kpi"><small>Pending Leaves</small><strong style="color:var(--primary)">${s.pending_leaves}</strong></div>
+  `;
+
+  const opts = emps.map(e => `<option value="${e.id}">${e.full_name} (${e.department})</option>`).join('');
+  document.getElementById('shiftEmp').innerHTML = opts;
+  document.getElementById('leaveEmp').innerHTML = opts;
+
+  document.getElementById('empTable').innerHTML = emps.map(e =>
+    `<tr><td><strong>${e.full_name}</strong><div style="color:var(--muted);font-size:0.76rem;">${e.role_title}</div></td><td>${e.department}</td><td>${e.annual_leave_balance}d</td></tr>`
+  ).join('');
+
+  document.getElementById('leaveTable').innerHTML = leaves.map(l => {
+    const ctrl = l.status === 'Pending'
+      ? `<button class="btn btn-sm btn-green" onclick="decide(${l.id},'Approved')">Approve</button> <button class="btn btn-sm btn-red" onclick="decide(${l.id},'Rejected')">Reject</button>`
+      : `<span class="tag ${l.status==='Approved'?'tag-green':'tag-red'}">${l.status}</span>`;
+    return `<tr><td>${l.full_name}</td><td>${l.leave_type}</td><td>${l.start_date}</td><td>${l.days}</td><td>${ctrl}</td></tr>`;
+  }).join('');
+
+  document.getElementById('attTable').innerHTML = logs.map(a => {
+    const cls = a.attendance_flag.includes('Late') ? 'tag-amber' : (a.attendance_flag.includes('Overtime') ? 'tag-green' : '');
+    return `<tr><td>${a.full_name}</td><td>${a.department}</td><td>${a.work_date}</td><td>${a.clock_in.slice(11,16)}</td><td>${a.clock_out?a.clock_out.slice(11,16):'Active'}</td><td>${a.hours_worked}</td><td>${a.overtime_hours}</td><td><span class="tag ${cls}">${a.attendance_flag}</span></td></tr>`;
+  }).join('');
+}
+
+async function clockAction(action) {
+  const employee_id = document.getElementById('shiftEmp').value;
+  const res = await fetch('/api/attendance/' + action, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({employee_id}) });
+  if (!res.ok) { const e = await res.json(); alert(e.error); }
+  refresh();
+}
+async function addEmp() {
+  const res = await fetch('/api/employees', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+    full_name: document.getElementById('eName').value,
+    email: document.getElementById('eEmail').value,
+    department: document.getElementById('eDept').value,
+    role_title: document.getElementById('eRole').value
+  })});
+  if (!res.ok) alert('Check employee fields.');
+  refresh();
+}
+async function submitLeave() {
+  const res = await fetch('/api/leaves', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+    employee_id: document.getElementById('leaveEmp').value,
+    leave_type: document.getElementById('leaveType').value,
+    start_date: document.getElementById('leaveDate').value,
+    days: document.getElementById('leaveDays').value,
+    reason: document.getElementById('leaveReason').value
+  })});
+  if (!res.ok) alert('Error requesting leave.');
+  refresh();
+}
+async function decide(leave_id, status) {
+  await fetch('/api/leaves/decision', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({leave_id, status}) });
+  refresh();
+}
+refresh();
+</script>
+</body>
+</html>
